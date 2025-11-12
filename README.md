@@ -4,8 +4,6 @@
 
 This single-page web application provides a user-friendly interface to browse, search, and visualize detailed metabolic pathway diagrams from the KEGG database.
 
-![App Screenshot](httpsax://placeholder.com/1200x600/f3f4f6/3b82f6?text=App+Screenshot+Placeholder)
-*(Replace this with a screenshot of your running application)*
 
 ## 🚀 Features
 
