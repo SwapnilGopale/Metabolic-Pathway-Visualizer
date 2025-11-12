@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metabolic Pathway Visualizer</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Use the Inter font stack */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Custom scrollbar for webkit browsers */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #9ca3af; /* gray-400 */
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-track {
+            background-color: #f3f4f6; /* gray-100 */
+        }
+
+        /* Custom styles for the <details> accordion */
+        summary {
+            cursor: pointer;
+            list-style: none; /* Remove default marker */
+            padding: 0.75rem 1rem;
+            font-weight: 600;
+            border-radius: 0.5rem;
+            transition: background-color 0.2s;
+        }
+        summary:hover {
+            background-color: #f0f9ff; /* sky-50 */
+        }
+        summary::before {
+            content: '►';
+            margin-right: 0.5rem;
+            font-size: 0.65rem;
+            display: inline-block;
+            transition: transform 0.2s;
+        }
+        details[open] > summary::before {
+            transform: rotate(90deg);
+        }
+
+        /* Sidebar list item styles */
+        .pathway-item {
+            display: block;
+            width: 100%;
+            padding: 0.65rem 1rem 0.65rem 2.5rem; /* Indent */
+            text-align: left;
+            font-size: 0.875rem;
+            border-radius: 0.375rem;
+            transition: background-color 0.2s, color 0.2s;
+            cursor: pointer;
+            color: #374151; /* gray-700 */
+        }
+        .pathway-item:hover {
+            background-color: #dbeafe; /* blue-100 */
+            color: #1d4ed8; /* blue-700 */
+        }
+        .pathway-item.active {
+            background-color: #bfdbfe; /* blue-200 */
+            color: #1e40af; /* blue-800 */
+            font-weight: 500;
+        }
+
+        /* Loading spinner */
+        .spinner {
+            border: 4px solid #f3f4f6; /* gray-100 */
+            border-top: 4px solid #3b82f6; /* blue-500 */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin-top: -20px;
+            margin-left: -20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* --- NEW STYLES --- */
+
+        /* Styles for the "Raw Details" <pre> tag - REMOVED */
+
+        /* Styles for main content tabs - REMOVED */
+
+        /* Styles for new sidebar tabs */
+        .sidebar-tab {
+            flex: 1;
+            padding: 0.75rem 0.5rem;
+            font-weight: 600;
+            text-align: center;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+            color: #6b7280; /* gray-500 */
+        }
+        .sidebar-tab.active {
+            color: #3b82f6; /* blue-500 */
+            border-bottom-color: #3b82f6;
+        }
+        .sidebar-tab:not(.active):hover {
+            background-color: #f9fafb; /* gray-50 */
+        }
+        .sidebar-tab-panel {
+            display: none; /* Hidden by default */
+        }
+        .sidebar-tab-panel.active {
+            display: block;
+        }
+
+        /* Styles for global search results */
+        #global-search-results {
+            padding: 0.5rem;
+        }
+        .search-result-item {
+            display: block;
+            padding: 0.75rem;
+            border-radius: 0.375rem;
+            margin-bottom: 0.5rem;
+            background-color: #f9fafb; /* gray-50 */
+            border: 1px solid #f3f4f6; /* gray-100 */
+        }
+        .search-result-item:hover {
+            background-color: #f0f9ff; /* sky-50 */
+            border-color: #dbeafe; /* blue-100 */
+        }
+        .search-result-item .name {
+            font-weight: 500;
+            color: #1d4ed8; /* blue-700 */
+        }
+        .search-result-item .id {
+            font-size: 0.75rem;
+            color: #6b7280; /* gray-500 */
+            font-family: monospace;
+        }
+        .search-result-item .pathways {
+            font-size: 0.8rem;
+            color: #374151; /* gray-700 */
+            margin-top: 0.25rem;
+        }
+        .pathway-link {
+            color: #1d4ed8;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        /* Style for category icons */
+        .category-icon {
+            width: 1.125rem;
+            height: 1.125rem;
+            margin-right: 0.5rem;
+            color: #6b7280; /* gray-500 */
+        }
+        summary:hover .category-icon {
+            color: #1d4ed8; /* blue-700 */
+        }
+
+        /* --- END NEW STYLES --- */
+
+        /* Make zoom transform from the top-left corner */
+        #pathway-image {
+            transform-origin: 0 0;
+            transition: transform 0.2s ease-out;
+        }
+
+        /* Tab button styles - REMOVED */
+        
+        /* New Zoom controls container */
+        .zoom-controls {
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            z-index: 10;
+            display: flex;
+            gap: 0.5rem;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* Zoom button styles */
+        .zoom-button {
+            width: 2.25rem;
+            height: 2.25rem;
+            font-size: 1.25rem;
+            font-weight: 600;
+            border: 1px solid #d1d5db; /* gray-300 */
+            background-color: white;
+            border-radius: 0.375rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.1s;
+        }
+        .zoom-button:hover {
+            background-color: #f9fafb; /* gray-50 */
+            border-color: #9ca3af; /* gray-400 */
+        }
+        .zoom-button:active {
+            background-color: #f3f4f6; /* gray-100 */
+        }
+
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-900">
+
+    <div class="flex flex-col md:flex-row">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="w-full md:w-1/3 lg:w-1/4 xl:w-1/5 bg-white md:h-screen shadow-lg flex flex-col">
+            <div class="p-4 border-b">
+                <h1 class="text-xl font-bold text-blue-700">Metabolic Pathways</h1>
+                <p class="text-xs text-gray-500 mt-1">Select a pathway to visualize.</p>
+            </div>
+
+            <!-- NEW Sidebar Tab Navigation -->
+            <div class="flex border-b">
+                <div id="btn-browse-tab" class="sidebar-tab active">
+                    <span class="flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+                        Browse
+                    </span>
+                </div>
+                <div id="btn-search-tab" class="sidebar-tab">
+                    <span class="flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" /></svg>
+                        Search
+                    </span>
+                </div>
+            </div>
+
+            <!-- "Browse" Panel -->
+            <div id="panel-browse" class="sidebar-tab-panel active flex-1 flex flex-col">
+                <div class="p-2 border-b">
+                    <!-- Existing Search Bar, now "Filter" -->
+                    <input type="search" id="filter-bar" placeholder="Filter pathways..." class="w-full p-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <!-- Scrollable navigation area -->
+                <nav id="sidebar-nav" class="p-2 flex-1 md:overflow-y-auto">
+                    <!-- Navigation items will be injected here by JavaScript -->
+                </nav>
+            </div>
+
+            <!-- "Global Search" Panel -->
+            <div id="panel-search" class="sidebar-tab-panel flex-1 flex flex-col">
+                <div class="p-2 border-b">
+                    <div class="flex gap-1">
+                        <input type="search" id="global-search-bar" placeholder="e.g. Pyruvate, ATP..." class="w-full p-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <button id="global-search-btn" class="p-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" /></svg>
+                        </button>
+                    </div>
+                </div>
+                <div id="global-search-results" class="p-2 flex-1 overflow-y-auto">
+                    <p id="global-search-placeholder" class="text-sm text-gray-500 text-center p-4">Search for a compound, enzyme, or gene to see related pathways.</p>
+                    <div id="global-search-loading" class="text-sm text-gray-500 text-center p-4 hidden">Searching...</div>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- Main Content Viewer -->
+        <main class="w-full md:w-2/3 lg:w-3/4 xl:w-4/5 md:h-screen md:overflow-y-auto">
+            <div class="p-4 md:p-8">
+                <!-- Header for the selected pathway -->
+                <div class="bg-white p-4 rounded-lg shadow-sm mb-4">
+                    <h2 id="pathway-title" class="text-2xl font-bold text-gray-800">Loading...</h2>
+                    <a id="kegg-link" href="#" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-600 hover:underline mt-1 inline-block">
+                        View details on KEGG
+                    </a>
+                </div>
+
+                <!-- NEW: Main Content Tabs - REMOVED -->
+
+                <!-- NEW Welcome Screen -->
+                <div id="welcome-container" class="bg-white p-8 rounded-lg shadow-sm min-h-[500px] flex flex-col items-center justify-center text-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.97l-2.387.955a6 6 0 01-3.86.97l-2.387-.477a2 2 0 00-1.022.547m3.228 4.344a2 2 0 01-1.022-.547l-2.387-.477a6 6 0 01-3.86-.97l-2.387.955a6 6 0 00-3.86.97l-2.387-.477a2 2 0 01-1.022.547m16.5 0a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.97l-2.387.955a6 6 0 01-3.86.97l-2.387-.477a2 2 0 00-1.022.547m3.228 4.344a2 2 0 01-1.022-.547l-2.387-.477a6 6 0 01-3.86-.97l-2.387.955a6 6 0 00-3.86.97l-2.387-.477a2 2 0 01-1.022.547" />
+                    </svg>
+                    <h2 class="mt-4 text-3xl font-bold text-gray-800">Welcome to the Pathway Visualizer</h2>
+                    <p class="mt-2 text-lg text-gray-600">Select a pathway from the "Browse" panel or use the "Search" panel to find any molecule.</p>
+                </div>
+
+                <!-- Visualization Area (now hidden by default) -->
+                <div id="viewer" class="relative bg-white p-4 rounded-lg shadow-sm min-h-[500px] hidden">
+                    <!-- Loading Spinner -->
+                    <div id="loading-spinner" class="spinner"></div>
+                    
+                    <!-- Error Message -->
+                    <div id="error-message" class="hidden text-center text-red-600 p-8">
+                        <h3 class="font-bold text-lg">Error</h3>
+                        <p>Could not load the pathway image. Please try again later or select a different pathway.</p>
+                    </div>
+
+                    <!-- Pathway Image -->
+                    <div id="diagram-container" class="relative overflow-auto h-[75vh]">
+                         <!-- 
+                            The pathway map is loaded here.
+                            Container now has overflow:auto for pan and a fixed height.
+                            Added relative positioning for zoom controls.
+                         -->
+                        <img id="pathway-image" src="" alt="Metabolic Pathway Map" class="hidden min-w-max">
+
+                        <!-- NEW Zoom Controls (moved) -->
+                        <div class="zoom-controls">
+                            <button id="btn-zoom-in" title="Zoom In" class="zoom-button">+</button>
+                            <button id="btn-zoom-out" title="Zoom Out" class="zoom-button">-</button>
+                            <button id="btn-zoom-reset" title="Reset Zoom" class="zoom-button text-sm font-medium">Reset</button>
+                        </div>
+                    </div>
+
+                    <!-- NEW Details Container - REMOVED -->
+
+                </div>
+                
+                <footer class="text-center text-xs text-gray-500 mt-6">
+                    Pathway data and diagrams are sourced from the
+                    <a href="https://www.kegg.jp/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">KEGG REST API</a>.
+                    For non-commercial and academic use.
+                </footer>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // This object maps your categories to KEGG Human Pathway (hsa) IDs.
+        // This is a curated selection based on your list.
+        const pathwayData = [
+            {
+                category: "I. Central Energy Metabolism",
+                pathways: [
+                    { name: "Glycolysis / Gluconeogenesis", id: "hsa00010" },
+                    { name: "Citric Acid Cycle (TCA / Krebs)", id: "hsa00020" },
+                    { name: "Oxidative Phosphorylation", id: "hsa00190" },
+                    { name: "Pentose Phosphate Pathway", id: "hsa00030" },
+                    { name: "Glycogen Metabolism (Starch/Sucrose)", id: "hsa00500" },
+                    { name: "Lactate (Pyruvate Metabolism)", id: "hsa00620" }
+                ]
+            },
+            {
+                category: "II. Carbohydrate Metabolism",
+                pathways: [
+                    { name: "Fructose and Mannose Metabolism", id: "hsa00051" },
+                    { name: "Galactose Metabolism", id: "hsa00052" },
+                    { name: "Amino Sugar & Nucleotide Sugar", id: "hsa00520" },
+                    { name: "Ascorbate and Aldarate Metabolism", id: "hsa00053" },
+                    { name: "Propanoate Metabolism", id: "hsa00640" },
+                    { name: "Butanoate Metabolism", id: "hsa00650" }
+                ]
+            },
+            {
+                category: "III. Lipid Metabolism",
+                pathways: [
+                    { name: "Fatty Acid Synthesis", id: "hsa00061" },
+                    { name: "Fatty Acid β-Oxidation", id: "hsa00071" },
+                    { name: "Fatty Acid Elongation", id: "hsa00062" },
+                    { name: "Arachidonic Acid Metabolism", id: "hsa00590" },
+                    { name: "Glycerolipid Metabolism", id: "hsa00561" },
+                    { name: "Sphingolipid Metabolism", id: "hsa00600" },
+                    { name: "Cholesterol Biosynthesis", id: "hsa00100" },
+                    { name: "Bile Acid Biosynthesis", id: "hsa00120" },
+                    { name: "Steroid Hormone Biosynthesis", id: "hsa00140" },
+                    { name: "Vitamin D Metabolism", id: "hsa00150" }
+                ]
+            },
+            {
+                category: "IV. Amino Acid Metabolism",
+                pathways: [
+                    { name: "Urea Cycle (Amino Group)", id: "hsa00220" },
+                    { name: "Alanine, Aspartate, Glutamate", id: "hsa00250" },
+                    { name: "Arginine and Proline", id: "hsa00330" },
+                    { name: "Cysteine and Methionine", id: "hsa00270" },
+                    { name: "Glycine, Serine, Threonine", id: "hsa00260" },
+                    { name: "Histidine Metabolism", id: "hsa00340" },
+                    { name: "Lysine Degradation", id: "hsa00310" },
+                    { name: "Valine, Leucine, Isoleucine", id: "hsa00280" },
+                    { name: "Tryptophan Metabolism", id: "hsa00380" },
+                    { name: "Phenylalanine, Tyrosine", id: "hsa00360" },
+                    { name: "Glutathione Metabolism", id: "hsa00480" }
+                ]
+            },
+            {
+                category: "V. Nucleotide Metabolism",
+                pathways: [
+                    { name: "Purine Metabolism", id: "hsa00230" },
+                    { name: "Pyrimidine Metabolism", id: "hsa00240" },
+                    { name: "NAD⁺ / NADP⁺ (Nicotinate)", id: "hsa00760" }
+                ]
+            },
+            {
+                category: "VI. Cofactor and Vitamin Metabolism",
+                pathways: [
+                    { name: "Riboflavin (B2) Metabolism", id: "hsa00740" },
+                    { name: "Pantothenate & CoA (B5)", id: "hsa00770" },
+                    { name: "Thiamine (B1) Metabolism", id: "hsa00730" },
+                    { name: "Pyridoxal (B6) Metabolism", id: "hsa00750" },
+                    { name: "Folate (B9) Metabolism", id: "hsa00790" },
+                    { name: "Cobalamin (B12) Metabolism", id: "hsa00800" },
+                    { name: "Retinol (A) Metabolism", id: "hsa00830" }
+                ]
+            },
+            {
+                category: "VII. Secondary & Specialized",
+                pathways: [
+                    { name: "Heme Biosynthesis (Porphyrin)", id: "hsa00860" },
+                    { name: "Nitric Oxide (Arginine)", id: "hsa00330" },
+                    { name: "Melatonin (Tryptophan)", id: "hsa00380" },
+                    { name: "Catecholamine (Tyrosine)", id: "hsa00350" }
+                ]
+            },
+            {
+                category: "VIII. Detox & Xenobiotic",
+                pathways: [
+                    { name: "Drug Metabolism - Cytochrome P450", id: "hsa00982" },
+                    { name: "Metabolism of Xenobiotics by P450", id: "hsa00980" },
+                    { name: "Glutathione Conjugation", id: "hsa00480" }
+                ]
+            },
+            {
+                category: "IX. Other Essential Pathways",
+                pathways: [
+                    { name: "One-Carbon Metabolism (Folate)", id: "hsa00670" },
+                    { name: "Sulfur Metabolism", id: "hsa00920" },
+                    { name: "Peroxisomal Metabolism", id: "hsa04146" }
+                ]
+            },
+            // Category X is descriptive; its items are found in other categories.
+        ];
+
+        // DOM Element References
+        const sidebarNav = document.getElementById('sidebar-nav');
+        const pathwayTitle = document.getElementById('pathway-title');
+        const keggLink = document.getElementById('kegg-link');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const errorMessage = document.getElementById('error-message');
+        const pathwayImage = document.getElementById('pathway-image');
+        let activePathwayButton = null;
+
+        // --- New DOM Element References ---
+        const filterBar = document.getElementById('filter-bar'); // Renamed from searchBar
+        
+        // Sidebar tabs
+        const btnBrowseTab = document.getElementById('btn-browse-tab');
+        const btnSearchTab = document.getElementById('btn-search-tab');
+        const panelBrowse = document.getElementById('panel-browse');
+        const panelSearch = document.getElementById('panel-search');
+
+        // Global search
+        const globalSearchBar = document.getElementById('global-search-bar');
+        const globalSearchBtn = document.getElementById('global-search-btn');
+        const globalSearchResults = document.getElementById('global-search-results');
+        const globalSearchPlaceholder = document.getElementById('global-search-placeholder');
+        const globalSearchLoading = document.getElementById('global-search-loading');
+        
+        // Main content
+        const welcomeContainer = document.getElementById('welcome-container');
+        const viewer = document.getElementById('viewer');
+
+        // Main content tabs - REMOVED
+        const btnDiagram = document.getElementById('btn-diagram');
+        // const btnDetails = document.getElementById('btn-details'); // REMOVED
+        const diagramContainer = document.getElementById('diagram-container');
+        // const detailsContainer = document.getElementById('details-container'); // REMOVED
+        // const detailsLoading = document.getElementById('details-loading'); // REMOVED
+        // const detailsPre = document.getElementById('details-pre'); // REMOVED
+        
+        const btnZoomIn = document.getElementById('btn-zoom-in');
+        const btnZoomOut = document.getElementById('btn-zoom-out');
+        const btnZoomReset = document.getElementById('btn-zoom-reset');
+        
+        // --- New State Variable ---
+        let currentZoom = 1.0;
+        let currentPathwayId = null;
+
+        // --- NEW: CORS Proxy and Icons ---
+        // const CORS_PROXY = "https://corsproxy.io/?"; // Public proxy to bypass KEGG CORS issue - REMOVED for a more robust one
+
+        const icons = {
+            "Central Energy": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>`,
+            "Carbohydrate": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" /></svg>`, // Placeholder, e.g. a flag
+            "Lipid": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.97l-2.387.955a6 6 0 01-3.86.97l-2.387-.477a2 2 0 00-1.022.547m3.228 4.344a2 2 0 01-1.022-.547l-2.387-.477a6 6 0 01-3.86-.97l-2.387.955a6 6 0 00-3.86.97l-2.387-.477a2 2 0 01-1.022.547m16.5 0a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.97l-2.387.955a6 6 0 01-3.86.97l-2.387-.477a2 2 0 00-1.022.547m3.228 4.344a2 2 0 01-1.022-.547l-2.387-.477a6 6 0 01-3.86-.97l-2.387.955a6 6 0 00-3.86.97l-2.387-.477a2 2 0 01-1.022.547" /></svg>`,
+            "Amino Acid": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>`,
+            "Nucleotide": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 10-7.07 0m7.07 0a5 5 0 11-7.07 0m7.07 0l-2.121 2.121m-2.828-4.242l2.12 2.12M12 12l2.12 2.12m-4.242 0L12 12m0 0l-2.121-2.121m4.242 0L12 12" /></svg>`,
+            "Cofactor": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg>`,
+            "Specialized": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1.5a4.5 4.5 0 016-3.864m0 6.864v-1.5a4.5 4.5 0 006-3.864m0 6.864H15m4-13.5h.01M19 18h.01M21 12h.01M12 21h.01M12 3h.01M3 12h.01M3 6h.01" /></svg>`,
+            "Detox": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>`,
+            "Other": `<svg xmlns="http://www.w3.org/2000/svg" class="category-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>`
+        };
+
+        const categoryColors = [
+            "border-blue-500", "hover:bg-blue-50",
+            "border-green-500", "hover:bg-green-50",
+            "border-yellow-500", "hover:bg-yellow-50",
+            "border-purple-500", "hover:bg-purple-50",
+            "border-pink-500", "hover:bg-pink-50",
+            "border-indigo-500", "hover:bg-indigo-50",
+            "border-teal-500", "hover:bg-teal-50",
+            "border-red-500", "hover:bg-red-50",
+            "border-gray-500", "hover:bg-gray-50",
+        ];
+
+        /**
+         * Fetches and displays the pathway map from KEGG
+         * @param {string} pathwayId - The KEGG HSA ID (e.g., "hsa00010")
+         * @param {string} pathwayName - The human-readable name
+         */
+        function fetchPathway(pathwayId, pathwayName) {
+            // --- NEW: Show viewer, hide welcome ---
+            welcomeContainer.style.display = 'none';
+            viewer.style.display = 'block';
+
+            // Show loading state
+            loadingSpinner.style.display = 'block';
+            errorMessage.style.display = 'none';
+            pathwayImage.style.display = 'none'; // Hide image while loading
+            pathwayImage.src = ''; // Clear old image
+            currentPathwayId = pathwayId; // Store current ID
+
+            // Reset view
+            // showView('diagram'); // REPLACED
+            diagramContainer.style.display = 'block';
+            resetZoom();
+
+            // Clear old details - REMOVED
+            // detailsPre.textContent = '';
+            // detailsLoading.style.display = 'block';
+
+            // Update title and link
+            pathwayTitle.textContent = pathwayName;
+            keggLink.href = `https://www.kegg.jp/entry/${pathwayId}`;
+            
+            // Set the image source directly to the KEGG API URL.
+            // This works because <img> tags are not bound by the same-origin policy (CORS)
+            // that fetch() is. This is the key trick.
+            const imageUrl = `https://rest.kegg.jp/get/${pathwayId}/image`;
+            pathwayImage.src = imageUrl;
+
+            // --- NEW: Fetch Raw Details (Restored with CORS Proxy) --- REMOVED
+        }
+
+        /**
+         * Renders the navigation sidebar from the pathwayData object
+         */
+        function renderSidebar() {
+            pathwayData.forEach((category, index) => {
+                // Create <details> element for the category
+                const details = document.createElement('details');
+                // Open the first category by default
+                if (index === 0) {
+                    details.open = true;
+                }
+
+                // Create <summary> for the category title
+                const summary = document.createElement('summary');
+                // --- NEW: Add color and icon ---
+                const colorIndex = index % categoryColors.length;
+                const key = category.category.split('.')[1].trim().split(' ')[0]; // "Central Energy" -> "Central"
+                const icon = icons[key] || icons["Other"];
+                summary.innerHTML = `${icon} <span class="flex-1">${category.category}</span>`;
+                summary.className = `text-gray-700 flex items-center border-l-4 ${categoryColors[colorIndex]} ${categoryColors[colorIndex+1]}`;
+
+                details.appendChild(summary);
+ 
+                // Create <ul> for the pathways
+                const ul = document.createElement('ul');
+                ul.className = "py-1";
+                
+                category.pathways.forEach(pathway => {
+                    const li = document.createElement('li');
+                    const button = document.createElement('button');
+                    button.textContent = pathway.name;
+                    button.className = "pathway-item";
+                    
+                    button.addEventListener('click', () => {
+                        // Remove active state from old button
+                        if (activePathwayButton) {
+                            activePathwayButton.classList.remove('active');
+                        }
+                        // Add active state to new button
+                        button.classList.add('active');
+                        activePathwayButton = button;
+
+                        // Fetch the pathway
+                        fetchPathway(pathway.id, pathway.name);
+                    });
+
+                    li.appendChild(button);
+                    ul.appendChild(li);
+                });
+
+                details.appendChild(ul);
+                sidebarNav.appendChild(details);
+            });
+        }
+
+        // --- New Function: Update Zoom ---
+        function updateZoom(newZoom) {
+            currentZoom = Math.max(0.2, Math.min(newZoom, 5)); // Clamp zoom between 20% and 500%
+            pathwayImage.style.transform = `scale(${currentZoom})`;
+        }
+
+        // --- New Function: Reset Zoom ---
+        function resetZoom() {
+            updateZoom(1.0);
+        }
+
+        // --- NEW Function: Show View (Tab Toggle) --- REMOVED
+        // function showView(viewName) { ... }
+
+        // --- New Function: Filter Pathways ---
+        function filterPathways(event) {
+            const searchTerm = event.target.value.toLowerCase();
+            const allPathways = sidebarNav.querySelectorAll('.pathway-item');
+            let visibleCategories = new Set();
+
+            allPathways.forEach(button => {
+                const pathwayName = button.textContent.toLowerCase();
+                const parentLi = button.parentElement;
+                if (pathwayName.includes(searchTerm)) {
+                    parentLi.style.display = 'block';
+                    visibleCategories.add(button.closest('details'));
+                } else {
+                    parentLi.style.display = 'none';
+                }
+            });
+
+            // Now show/hide the category headers
+            const allCategories = sidebarNav.querySelectorAll('details');
+            allCategories.forEach(category => {
+                if (visibleCategories.has(category)) {
+                    category.style.display = 'block';
+                    // Automatically open categories when searching
+                    if (searchTerm.length > 0) {
+                        category.open = true;
+                    }
+                } else {
+                    category.style.display = 'none';
+                }
+            });
+        }
+
+        // --- NEW Function: Toggle Sidebar Tabs ---
+        function setSidebarTab(tabName) {
+            if (tabName === 'browse') {
+                panelBrowse.classList.add('active');
+                panelSearch.classList.remove('active');
+                btnBrowseTab.classList.add('active');
+                btnSearchTab.classList.remove('active');
+            } else {
+                panelBrowse.classList.remove('active');
+                panelSearch.classList.add('active');
+                btnBrowseTab.classList.remove('active');
+                btnSearchTab.classList.add('active');
+            }
+        }
+
+        // --- NEW Function: Perform Global Search ---
+        function performGlobalSearch() {
+            const searchTerm = globalSearchBar.value.trim();
+            if (searchTerm.length < 2) {
+                globalSearchPlaceholder.textContent = "Please enter at least 2 characters.";
+                return;
+            }
+
+            globalSearchLoading.style.display = 'block';
+            globalSearchPlaceholder.style.display = 'none';
+            globalSearchResults.innerHTML = ''; // Clear old results
+
+            // Use the KEGG "find" command on the general "kegg" database
+            // Use the new proxy
+            const searchUrl = `https://rest.kegg.jp/find/kegg/${searchTerm}`;
+            fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(searchUrl)}`)
+                .then(response => {
+                    if (!response.ok) throw new Error(`Network response was not ok: ${response.status} ${response.statusText}`);
+                    return response.text();
+                })
+                .then(text => {
+                    globalSearchLoading.style.display = 'none';
+                    parseAndDisplayGlobalResults(text);
+                })
+                .catch(error => {
+                    console.error("Global search fetch error:", error);
+                    globalSearchLoading.style.display = 'none';
+                    globalSearchResults.innerHTML = `<p class="text-sm text-red-600 p-4">Search failed. The proxy or KEGG API may be unavailable.</p>`;
+                });
+        }
+
+        // --- NEW Function: Display Global Search Results ---
+        function parseAndDisplayGlobalResults(text) {
+            const lines = text.trim().split('\n');
+            if (lines.length === 0 || lines[0] === '') {
+                globalSearchPlaceholder.textContent = `No results found for "${globalSearchBar.value}".`;
+                globalSearchPlaceholder.style.display = 'block';
+                return;
+            }
+
+            let html = '';
+            lines.forEach(line => {
+                const parts = line.split('\t'); // Tab-separated
+                if (parts.length < 2) return;
+
+                const id = parts[0];
+                const names = parts[1];
+                
+                // Find associated pathways
+                const pathRegex = /path:(hsa[0-9]+)/g; // Find human pathways
+                let pathwayLinks = [];
+                let match;
+                
+                // Check the rest of the string for pathway links
+                for(let i = 1; i < parts.length; i++) {
+                    while ((match = pathRegex.exec(parts[i])) !== null) {
+                        pathwayLinks.push(match[1]); // e.g., "hsa00010"
+                    }
+                }
+                
+                // We only want to show results that ARE in a pathway
+                if (pathwayLinks.length > 0) {
+                    // Get a readable name
+                    const primaryName = names.split(';')[0];
+                    // De-duplicate pathways
+                    const uniquePaths = [...new Set(pathwayLinks)];
+
+                    html += `
+                        <div class="search-result-item">
+                            <div class="name">${primaryName}</div>
+                            <div class="id">${id}</div>
+                            <div class="pathways">
+                                Found in: ${uniquePaths.map(pathId => `<span class="pathway-link" data-path-id="${pathId}">${pathId}</span>`).join(', ')}
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            if (html === '') {
+                 globalSearchPlaceholder.textContent = `No results found in human pathways for "${globalSearchBar.value}".`;
+                 globalSearchPlaceholder.style.display = 'block';
+                 return;
+            }
+
+            globalSearchResults.innerHTML = html;
+        }
+
+        // --- App Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Render the sidebar
+            renderSidebar();
+
+            // Add event listeners for the image
+            pathwayImage.onload = () => {
+                loadingSpinner.style.display = 'none';
+                pathwayImage.style.display = 'block';
+            };
+
+            pathwayImage.onerror = () => {
+                loadingSpinner.style.display = 'none';
+                errorMessage.style.display = 'block';
+            };
+
+            // --- New Event Listeners ---
+            filterBar.addEventListener('input', filterPathways); // Renamed from searchBar
+            
+            btnZoomIn.addEventListener('click', () => updateZoom(currentZoom * 1.3));
+            btnZoomOut.addEventListener('click', () => updateZoom(currentZoom / 1.3));
+            btnZoomReset.addEventListener('click', resetZoom);
+            
+            // Main content tabs - REMOVED
+            // btnDiagram.addEventListener('click', () => showView('diagram'));
+            // btnDetails.addEventListener('click', () => showView('details'));
+
+            // Sidebar tabs
+            btnBrowseTab.addEventListener('click', () => setSidebarTab('browse'));
+            btnSearchTab.addEventListener('click', () => setSidebarTab('search'));
+
+            // Global search
+            globalSearchBtn.addEventListener('click', performGlobalSearch);
+            globalSearchBar.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') performGlobalSearch();
+            });
+
+            // Event delegation for dynamically created pathway links
+            globalSearchResults.addEventListener('click', (e) => {
+                if (e.target.classList.contains('pathway-link')) {
+                    const pathId = e.target.dataset.pathId;
+                    // Find the pathway name from our data
+                    let pathwayName = "Pathway " + pathId;
+                    for (const category of pathwayData) {
+                        const found = category.pathways.find(p => p.id === pathId);
+                        if (found) {
+                            pathwayName = found.name;
+                            break;
+                        }
+                    }
+                    
+                    // Highlight this pathway in the browse list
+                    const allButtons = sidebarNav.querySelectorAll('.pathway-item');
+                    allButtons.forEach(btn => {
+                        const btnLi = btn.parentElement;
+                        const btnDetails = btn.closest('details');
+                        // Check if this button's click listener corresponds to the pathId
+                        // This is a bit of a hack, but we'll find the button by its text content
+                        if(btn.textContent === pathwayName) {
+                            if (activePathwayButton) {
+                                activePathwayButton.classList.remove('active');
+                            }
+                            btn.classList.add('active');
+                            activePathwayButton = btn;
+                            
+                            // Open its parent accordion
+                            btnDetails.open = true;
+                            // Scroll it into view
+                            btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                    });
+
+                    // Switch back to browse tab
+                    setSidebarTab('browse');
+                    // Fetch the pathway
+                    fetchPathway(pathId, pathwayName);
+                }
+            });
+
+
+            // Load the first pathway by default - REMOVED
+            // We now show the welcome screen instead.
+        });
+
+    </script>
+</body>
+</html>
